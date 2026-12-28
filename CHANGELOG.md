@@ -7,6 +7,18 @@ versions follow [SemVer](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+## [0.4.1] - 2026-12-28 - Attesting with a password-protected key works
+
+### Fixed
+
+- **`SyftAttestSettings.SetKeyPassword(...)` now reaches cosign** ([#30](https://github.com/tamp-build/tamp-syft/issues/30)). The password went to the `COSIGN_PASSWORD` environment variable. When a key is given, syft starts cosign with `COSIGN_PASSWORD` set from its own `attest.password` setting, which it reads only from its config file or from `SYFT_ATTEST_PASSWORD`; the value this wrapper had set was replaced by an empty one. The password now goes to `SYFT_ATTEST_PASSWORD`.
+
+  **Who was affected:** everyone who called `Syft.Attest` with a key that has a password. It failed every time, with `unable to attest SBOM: exit status 1` and no mention of the password. It did not hang or prompt, and it did not sign with anything else. Reproduced with syft 1.44.0 and 1.58.0 and cosign 3.1.7. Keys without a password and keyless signing were not affected.
+
+  **After upgrading:** nothing to change. If you worked around this with `SetEnvironmentVariable("SYFT_ATTEST_PASSWORD", ...)`, replace it with `SetKeyPassword(...)`, which also registers the value for masking; if both are set, `SetKeyPassword` wins. Code that reads `plan.Environment["COSIGN_PASSWORD"]` must read `SYFT_ATTEST_PASSWORD`.
+
+- **Building an attest plan no longer writes the plaintext password into `SyftAttestSettings.EnvironmentVariables`** ([#30](https://github.com/tamp-build/tamp-syft/issues/30)). It is only in the plan's own environment.
+
 ## [0.4.0] - 2026-11-20 - .NET 11 in, .NET 8 and .NET 9 out
 
 ### Changed

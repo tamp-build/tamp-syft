@@ -349,10 +349,50 @@ public sealed class SyftTests
             .AddOutputCycloneDxJson("att.cdx.json")
             .SetKey("k.key")
             .SetKeyPassword(pwd));
-        Assert.Equal("supersecret", plan.Environment["COSIGN_PASSWORD"]);
+        // #30: syft reads only SYFT_ATTEST_PASSWORD, and overwrites COSIGN_PASSWORD when it starts cosign.
+        Assert.Equal("supersecret", plan.Environment["SYFT_ATTEST_PASSWORD"]);
+        Assert.False(plan.Environment.ContainsKey("COSIGN_PASSWORD"));
         Assert.Contains(pwd, plan.Secrets);
         // Critically the password must NOT appear in the arg list — that would defeat masking.
-        Assert.DoesNotContain("supersecret", plan.Arguments);
+        Assert.DoesNotContain(plan.Arguments, a => a.Contains("supersecret", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public void Attest_KeyPassword_Is_Not_Left_On_The_Settings_Object()
+    {
+        var settings = new SyftAttestSettings()
+            .SetImage("alpine:latest")
+            .AddOutputCycloneDxJson()
+            .SetKey("k.key")
+            .SetKeyPassword(new Secret("cosign_pwd", "supersecret"))
+            .SetEnvironmentVariable("OTHER", "kept");
+        var plan = Syft.Attest(FakeTool(), settings);
+        Assert.Equal("supersecret", plan.Environment["SYFT_ATTEST_PASSWORD"]);
+        Assert.Equal("kept", plan.Environment["OTHER"]);
+        Assert.Equal(new[] { "OTHER" }, settings.EnvironmentVariables.Keys);
+    }
+
+    [Fact]
+    public void Attest_KeyPassword_Wins_Over_A_Variable_Set_By_Hand()
+    {
+        var plan = Syft.Attest(FakeTool(), s => s
+            .SetImage("alpine:latest")
+            .AddOutputCycloneDxJson()
+            .SetKey("k.key")
+            .SetEnvironmentVariable("SYFT_ATTEST_PASSWORD", "by-hand")
+            .SetKeyPassword(new Secret("cosign_pwd", "supersecret")));
+        Assert.Equal("supersecret", plan.Environment["SYFT_ATTEST_PASSWORD"]);
+    }
+
+    [Fact]
+    public void Attest_Without_KeyPassword_Sets_No_Password_Variable()
+    {
+        var plan = Syft.Attest(FakeTool(), s => s
+            .SetImage("alpine:latest")
+            .AddOutputCycloneDxJson()
+            .SetKey("k.key"));
+        Assert.Empty(plan.Environment);
+        Assert.Empty(plan.Secrets);
     }
 
     // ─── version / cataloger list / raw ──────────────────────────────────

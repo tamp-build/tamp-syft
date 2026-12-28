@@ -34,8 +34,8 @@ public static class Syft
     /// <c>syft attest [IMAGE]</c> — generate an SBOM as an in-toto attestation for a container
     /// image; uploads alongside the image in the registry. Pairs with cosign for signing the
     /// resulting attestation. <c>--key</c> path required for unsealed signing; key password is
-    /// <see cref="Secret"/>-typed and routed via the <c>COSIGN_PASSWORD</c> env var (cosign's
-    /// canonical password channel).
+    /// <see cref="Secret"/>-typed and routed via the <c>SYFT_ATTEST_PASSWORD</c> env var, which syft
+    /// passes on to cosign.
     /// </summary>
     public static CommandPlan Attest(Tool tool, Action<SyftAttestSettings> configure)
         => Run<SyftAttestSettings>(tool, configure);

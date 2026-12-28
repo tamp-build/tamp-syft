@@ -127,7 +127,7 @@ For a Tauri-based desktop project like DasBook, expect a similar mix — Rust cr
 | `SetImage(ref)` | container image to attest |
 | `AddOutputCycloneDxJson(...)` / `AddOutputSpdxJson(...)` | predicate format |
 | `SetKey(path)` | cosign-style signing key path |
-| `SetKeyPassword(Secret)` | `Secret`-typed, routed via `COSIGN_PASSWORD` env var (cosign convention) — masked in `CommandPlan.Secrets`, never on the command line |
+| `SetKeyPassword(Secret)` | `Secret`-typed, routed via the `SYFT_ATTEST_PASSWORD` env var, which syft passes on to cosign — masked in `CommandPlan.Secrets`, never on the command line |
 
 ### Other
 
@@ -232,7 +232,7 @@ byte-for-byte. Re-profiling is idempotent, and `gitlab:*` properties the profile
 
 ## Secrets handling
 
-`SyftAttestSettings.SetKeyPassword(Secret)` accepts a `Tamp.Core.Secret` and routes it via the `COSIGN_PASSWORD` environment variable — cosign's canonical password channel — not via command-line flag. Even with the env-var route the `Secret` is registered in `CommandPlan.Secrets` so Tamp's process trace masks it in printed output.
+`SyftAttestSettings.SetKeyPassword(Secret)` accepts a `Tamp.Core.Secret` and routes it via the `SYFT_ATTEST_PASSWORD` environment variable, not via command-line flag. syft hands the value to cosign as `COSIGN_PASSWORD`; a `COSIGN_PASSWORD` you set yourself does not reach cosign when a key is given, because syft overwrites it. (Before 0.4.1 this wrapper set `COSIGN_PASSWORD`, so a password-protected key never worked.) Even with the env-var route the `Secret` is registered in `CommandPlan.Secrets` so Tamp's process trace masks it in printed output.
 
 Built against Tamp.Core 1.6.0 — TAMP004 analyzer recognizes `SyftAttestSettings` as an approved Reveal context via the standard `*Settings` heuristic. No per-satellite `InternalsVisibleTo` entry required.
 
