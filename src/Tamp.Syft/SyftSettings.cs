@@ -31,6 +31,13 @@ public abstract class SyftSettingsBase
     protected abstract void AppendArguments(List<string> args);
     protected virtual IReadOnlyList<Secret> CollectSecrets() => Array.Empty<Secret>();
 
+    /// <summary>
+    /// Adds the environment variables that carry a revealed <see cref="Secret"/>. It gets the plan's own
+    /// copy of the environment, never <see cref="EnvironmentVariables"/>: building a plan must not leave
+    /// a plaintext secret on the settings object.
+    /// </summary>
+    private protected virtual void AppendSecretEnvironment(Dictionary<string, string> environment) { }
+
     internal CommandPlan ToCommandPlan(Tool tool)
     {
         if (tool is null) throw new ArgumentNullException(nameof(tool));
@@ -45,11 +52,14 @@ public abstract class SyftSettingsBase
         if (Verbosity is 2) args.Add("-vv");
         AppendArguments(args);
 
+        var environment = new Dictionary<string, string>(EnvironmentVariables);
+        AppendSecretEnvironment(environment);
+
         return new CommandPlan
         {
             Executable = tool.Executable.Value,
             Arguments = args,
-            Environment = new Dictionary<string, string>(EnvironmentVariables),
+            Environment = environment,
             WorkingDirectory = WorkingDirectory ?? tool.WorkingDirectory,
             Secrets = CollectSecrets(),
         };
@@ -290,10 +300,14 @@ public sealed class SyftAttestSettings : SyftSettingsBase
     /// <summary>Output format=path pairs (<c>-o / --output</c>).</summary>
     public List<string> Outputs { get; } = new();
 
-    /// <summary>Signing key path (<c>-k / --key</c>). For unencrypted keys.</summary>
+    /// <summary>Signing key path (<c>-k / --key</c>). For an encrypted key, set <see cref="KeyPassword"/> as well.</summary>
     public string? Key { get; set; }
 
-    /// <summary>Signing-key password (cosign-style env-routed). Modeled as <see cref="Secret"/>.</summary>
+    /// <summary>
+    /// Password of the signing key, as a <see cref="Secret"/>. Routed via the <c>SYFT_ATTEST_PASSWORD</c>
+    /// environment variable, never on the command line. syft hands it to cosign as <c>COSIGN_PASSWORD</c>,
+    /// and overwrites any <c>COSIGN_PASSWORD</c> it was itself started with.
+    /// </summary>
     public Secret? KeyPassword { get; set; }
 
     public SyftAttestSettings SetImage(string image) { Image = image; return this; }
@@ -327,10 +341,18 @@ public sealed class SyftAttestSettings : SyftSettingsBase
         args.Add(Image!);
         foreach (var o in Outputs) { args.Add("--output"); args.Add(o); }
         if (!string.IsNullOrEmpty(Key)) { args.Add("-k"); args.Add(Key!); }
-        // The cosign convention is to pass the key password via env (COSIGN_PASSWORD), not flag —
-        // we route the Secret through EnvironmentVariables so it's masked + not in the arg list.
+    }
+
+    /// <summary>
+    /// With a key, syft starts cosign with <c>COSIGN_PASSWORD=&lt;attest.password&gt;</c> appended to its own
+    /// environment, and reads <c>attest.password</c> only from its config file or
+    /// <c>SYFT_ATTEST_PASSWORD</c>. A <c>COSIGN_PASSWORD</c> set here would be replaced by an empty one,
+    /// whatever `syft config` says about responding to it (tamp-syft#30).
+    /// </summary>
+    private protected override void AppendSecretEnvironment(Dictionary<string, string> environment)
+    {
         if (KeyPassword is not null)
-            EnvironmentVariables["COSIGN_PASSWORD"] = KeyPassword.Reveal();
+            environment["SYFT_ATTEST_PASSWORD"] = KeyPassword.Reveal();
     }
 }
 
